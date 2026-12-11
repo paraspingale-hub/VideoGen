@@ -16,7 +16,7 @@ from .. import google
 from ..config import OUTPUT, ROOT, STATE, credentials, setting
 from ..models import ReelSpec
 from ..quality import package_valid
-from ..research import public_url, registered_urls
+from ..research import REGISTRY, public_url, registered_urls
 from ..store import read_json, today
 
 WORKER_LABEL = "local.backbench-bytes.worker"
@@ -357,9 +357,14 @@ class DashboardService:
                         "urls": payload.get("urls") or [],
                         "reels": [],
                     }
-                records = db.execute("""SELECT id,input_id,status,error,output_dir,updated_at,
-                    json_extract(spec,'$.title') AS title, json_extract(spec,'$.topic') AS topic
-                    FROM jobs WHERE status!='Archived' ORDER BY id""").fetchall()
+                records = db.execute("""SELECT jobs.id, jobs.input_id, jobs.status, jobs.error,
+                    jobs.output_dir, jobs.updated_at,
+                    json_extract(jobs.spec,'$.title') AS title,
+                    json_extract(jobs.spec,'$.topic') AS topic
+                    FROM jobs
+                    LEFT JOIN inputs ON inputs.id = jobs.input_id
+                    WHERE jobs.status!='Archived'
+                    ORDER BY COALESCE(inputs.created_at, jobs.updated_at) DESC, jobs.id ASC""").fetchall()
                 for job in records:
                     directory = Path(job["output_dir"]) if job["output_dir"] else None
                     qa, delivery = {}, {}
@@ -389,6 +394,7 @@ class DashboardService:
                     jobs.append(reel)
                     if job["input_id"] in batches:
                         batches[job["input_id"]]["reels"].append(reel)
+        sheet_order = {}
         for number, row in enumerate(rows[1:], 2):
             row = row + [""] * (7 - len(row))
             if not row[1].strip():
@@ -396,6 +402,7 @@ class DashboardService:
             input_id = row[0] or f"unassigned-row-{number}"
             if row[4] == "Archived" or input_id in archived_ids:
                 continue
+            sheet_order[input_id] = number
             if input_id not in batches:
                 batches[input_id] = {
                     "id": input_id,
@@ -424,8 +431,23 @@ class DashboardService:
             item["can_edit_sources"] = not item["reels"] and item["can_retry"]
         dest = google.destinations()
         limit = int(setting("DAILY_LIMIT", "4"))
+        voice_provider = setting("VOICE_PROVIDER", "auto")
+        voice_label = {
+            "kokoro": f"Kokoro ({setting('KOKORO_VOICE', 'am_fenrir')})",
+            "gemini": f"Gemini ({setting('GEMINI_VOICE', 'Puck')})",
+            "qwen": "Qwen (Ryan)",
+            "auto": "Auto (Gemini / Qwen / Kokoro)",
+        }.get(voice_provider, voice_provider)
         return {
-            "batches": sorted(batches.values(), key=lambda x: x["created_at"] or "", reverse=True),
+            "batches": sorted(
+                batches.values(),
+                key=lambda x: (
+                    not bool(x["created_at"]),
+                    (x["created_at"] or "").replace(" ", "T"),
+                    sheet_order.get(x["id"], 0),
+                ),
+                reverse=True,
+            ),
             "reels": jobs,
             "usage": {
                 "date": today(),
@@ -442,10 +464,11 @@ class DashboardService:
             "worker": self.controller.status(),
             "profile": {
                 "language": "English",
-                "voice": "Male · Kokoro",
+                "voice": voice_label,
                 "speed": float(setting("PLAYBACK_SPEED", "1.3")),
                 "enabled_keys": len(credentials()),
                 "cta": "Save for interviews.",
+                "registered_topics": sorted(REGISTRY.keys()),
             },
             "links": {
                 "sheet": f"https://docs.google.com/spreadsheets/d/{dest['sheet']}/edit",

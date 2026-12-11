@@ -439,14 +439,17 @@ def test_browser_submits_topic_and_shows_queued_batch(dashboard, browser_page):
     from playwright.sync_api import expect
 
     page = browser_page
-    page.get_by_label("What are we explaining today?").fill("Binary search")
+    page.get_by_label("Topic").fill("   ")
+    page.locator("#generate").click()
+    expect(page.locator("#form-error")).to_contain_text("Enter a topic")
+    page.get_by_label("Topic").fill("Binary search")
     page.locator("#generate").click()
     expect(page.locator("#toast")).to_contain_text("Topic saved")
-    expect(page.locator("#batch-list")).to_contain_text("Binary search")
+    expect(page.locator(".batch-card").first).to_contain_text("Binary search")
     expect(page.locator("#batch-list")).to_contain_text("Waiting in queue")
     assert dashboard["gateway"].appends == 1
     page.reload()
-    expect(page.locator("#batch-list")).to_contain_text("Binary search")
+    expect(page.locator(".batch-card").first).to_contain_text("Binary search")
     expect(page.locator("#topic")).to_have_value("")
 
 
@@ -525,3 +528,80 @@ def test_browser_library_navigation_search_and_mobile_layout(browser_page):
     page.locator("#advanced summary").click()
     expect(page.locator("#notes")).to_be_visible()
     assert not page.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+    page.get_by_role("link", name="My reels").click()
+    assert not page.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+    page.get_by_role("link", name="System status").click()
+    assert not page.evaluate("() => document.documentElement.scrollWidth > innerWidth")
+
+
+def test_batches_and_reels_sort_newest_first_and_thumbnail_cache(dashboard):
+    client = dashboard["client"]
+    first = submission(topic="Binary search")
+    second = submission(topic="Redis")
+    assert client.post("/api/batches", json=first, headers=dashboard["headers"]).status_code == 202
+    assert client.post("/api/batches", json=second, headers=dashboard["headers"]).status_code == 202
+    batches = client.get("/api/batches").json()
+    assert [b["topic"] for b in batches[:2]] == ["Redis", "Binary search"]
+    assert batches[-1]["id"] == "existing"
+
+    with sqlite3.connect(dashboard["state"] / "factory.sqlite3") as db:
+        spec = db.execute("SELECT spec FROM jobs LIMIT 1").fetchone()[0]
+        db.execute(
+            "INSERT INTO inputs(id,topic,payload,status,created_at) VALUES ('newer-batch','Binary search','{}','Ready','2026-12-12 00:00:00')"
+        )
+        db.execute(
+            "INSERT INTO jobs(id,input_id,spec,fingerprint,status) VALUES ('ffff0000-01','newer-batch',?,'newer-fp','Ready')",
+            (spec.replace("Keys and values", "Newer reel"),),
+        )
+    reels = client.get("/api/overview").json()["reels"]
+    assert reels[0]["title"] == "Newer reel"
+    thumb = client.get(f"/api/reels/{dashboard['job_id']}/files/thumbnail.png")
+    assert thumb.status_code == 200 and thumb.headers["cache-control"] == "private, max-age=60"
+    assert client.get(f"/api/reels/{dashboard['job_id']}/files/final.mp4").headers["cache-control"] == "no-store"
+
+
+def test_browser_preview_toast_batch_filter_and_failed_reel_error(dashboard, browser_page):
+    from playwright.sync_api import expect
+
+    with sqlite3.connect(dashboard["state"] / "factory.sqlite3") as db:
+        spec = db.execute("SELECT spec FROM jobs LIMIT 1").fetchone()[0]
+        db.execute(
+            "INSERT INTO inputs(id,topic,payload,status,created_at) VALUES ('other','Binary search','{}','PartialFailed','2026-12-12 00:00:00')"
+        )
+        db.execute(
+            "INSERT INTO jobs(id,input_id,spec,fingerprint,status,error) VALUES ('other-01','other',?,'other-fp','Failed','Voice synthesis timed out')",
+            (spec.replace("Keys and values", "Broken reel"),),
+        )
+    dashboard["gateway"].rows.append(["other", "Binary search", "", "", "PartialFailed", "2026-12-12T00:00:00Z", ""])
+    dashboard["service"]._remember(dashboard["gateway"].read_topics())
+
+    page = browser_page
+    page.reload()
+    page.get_by_role("button", name="View reels →").click()
+    expect(page.locator("#batch-filter-bar")).to_be_visible()
+    expect(page.locator("#batch-filter-label")).to_contain_text("Redis")
+    expect(page.locator(".reel-card")).to_have_count(1)
+    page.locator("#clear-batch-filter").click()
+    expect(page.locator("#batch-filter-bar")).not_to_be_visible()
+    expect(page.locator(".reel-card")).to_have_count(2)
+
+    page.locator("#reel-filter").select_option("attention")
+    expect(page.locator(".reel-card")).to_have_count(1)
+    expect(page.locator(".reel-error")).to_contain_text("Voice synthesis timed out")
+
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.locator("#reel-filter").select_option("ready")
+    page.get_by_role("button", name="Preview Keys and values").click()
+    expect(page.locator("#preview-dialog")).to_be_visible()
+    page.get_by_role("tab", name="Script").click()
+    expect(page.locator("#detail-text")).to_contain_text("A key identifies a stored value")
+    page.get_by_role("button", name="Copy text").click()
+    expect(page.locator("#toast")).to_be_visible()
+    expect(page.locator("#toast")).to_contain_text("Copied to clipboard")
+    # Ensure toast sits on top layer over modal backdrop (hit-test center of toast).
+    topmost = page.evaluate("""() => {
+      const r = document.getElementById('toast').getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return el && el.id;
+    }""")
+    assert topmost == "toast"

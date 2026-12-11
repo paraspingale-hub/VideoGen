@@ -80,7 +80,10 @@ def create_app(service=None, port=8766):
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api/") else "no-cache"
+        if "Cache-Control" not in response.headers:
+            response.headers["Cache-Control"] = (
+                "no-store" if request.url.path.startswith("/api/") else "no-cache"
+            )
         return response
 
     @app.exception_handler(DashboardError)
@@ -141,11 +144,13 @@ def create_app(service=None, port=8766):
     @app.api_route("/api/reels/{job_id}/files/{name}", methods=["GET", "HEAD"])
     def asset(job_id: str, name: str, download: bool = False):
         path, filename = service.asset(job_id, name)
+        headers = {"Cache-Control": "private, max-age=60"} if name == "thumbnail.png" and not download else None
         return FileResponse(
             path,
             filename=filename,
             media_type=mimetypes.guess_type(name)[0],
             content_disposition_type="attachment" if download else "inline",
+            headers=headers,
         )
 
     @app.get("/")
