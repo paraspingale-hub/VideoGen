@@ -4,6 +4,7 @@ import type { RenderSpec } from "./schema";
 const example: RenderSpec = {
   version: 1,
   playback_speed: 1,
+  pacing_profile: "legacy-v1",
   title: "Meet your data",
   thumbnail_headline: "DATA BEFORE MODELS",
   duration_frames: 1350,
@@ -13,6 +14,7 @@ const example: RenderSpec = {
     {
       from_frame: 0,
       duration_frames: 1350,
+      reveals: [],
       scene: {
         template: "bars",
         title: "YOUR DATA HAS A STORY.",

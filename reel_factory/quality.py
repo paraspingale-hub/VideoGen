@@ -5,8 +5,8 @@ from pathlib import Path
 
 from rapidfuzz.distance import Levenshtein
 
-from .config import setting
 from .media import export_captions, normalize, probe, run
+from .profiles import MAX_SECONDS, MIN_SECONDS, STORY, pacing_checks
 from .store import dump_json, read_json
 
 
@@ -22,9 +22,9 @@ def validate_export(directory, render, voice):
     video = next((s for s in meta["streams"] if s["codec_type"] == "video"), {})
     audio = next((s for s in meta["streams"] if s["codec_type"] == "audio"), {})
     checks = {
-        "duration": 40 / render.playback_speed
+        "duration": (MIN_SECONDS if render.pacing_profile == STORY else 40 / render.playback_speed)
         <= float(meta["format"]["duration"])
-        <= 50 / render.playback_speed,
+        <= (MAX_SECONDS if render.pacing_profile == STORY else 50 / render.playback_speed),
         "pace_sync": abs(
             float(meta["format"]["duration"]) - render.duration_frames / 30 / render.playback_speed
         )
@@ -69,6 +69,9 @@ def validate_export(directory, render, voice):
         "audio-license.json",
     ]
     checks["package"] = all((directory / name).is_file() for name in required)
+    if render.pacing_profile == STORY:
+        story_checks, wpm = pacing_checks(render, voice, len((directory / "script.txt").read_text().split()))
+        checks.update(story_checks)
     report = {
         "passed": all(checks.values()),
         "checks": checks,
@@ -82,6 +85,8 @@ def validate_export(directory, render, voice):
             "ASR alignment uses edit mapping; unmatched words have interpolated times.",
         ],
     }
+    if render.pacing_profile == STORY:
+        report.update(pacing_profile=STORY, speaking_wpm=round(wpm, 2))
     dump_json(directory / "qa-report.json", report)
     return report
 
@@ -115,16 +120,19 @@ def manifest(directory, spec, report):
         "files": files,
         "spec_sha256": hashlib.sha256(spec.model_dump_json().encode()).hexdigest(),
     }
+    if report.get("pacing_profile"):
+        data["pacing_profile"] = report["pacing_profile"]
     dump_json(directory / "manifest.json", data)
     return data
 
 
-def package_valid(directory, spec):
+def package_valid(directory, spec, *, expected_speed=None, expected_profile=None):
     try:
         data = read_json(directory / "manifest.json")
         return (
             data["qa_passed"]
-            and data.get("playback_speed", 1.0) == float(setting("PLAYBACK_SPEED", "1.0"))
+            and (expected_speed is None or data.get("playback_speed", 1.0) == expected_speed)
+            and (expected_profile is None or data.get("pacing_profile", "legacy-v1") == expected_profile)
             and data.get("spec_sha256") == hashlib.sha256(spec.model_dump_json().encode()).hexdigest()
             and all(
                 Path(f["name"]).name == f["name"]

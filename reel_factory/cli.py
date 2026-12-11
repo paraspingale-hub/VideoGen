@@ -81,6 +81,32 @@ def generate(
 
 
 @app.command()
+def revise(input_id: str, render_local: bool = False):
+    """Create the four EDA story revisions; optionally render locally without using delivery capacity."""
+    from . import google
+    from .pipeline import summarize_inputs
+    from .revisions import queue_eda_revision, sync_revision_row
+
+    with worker_lock(), connect() as db:
+        revision_id, jobs = queue_eda_revision(db, input_id)
+        sync_revision_row(db, revision_id)
+        failed = []
+        if render_local:
+            for job in jobs:
+                console.print(f"[cyan]Producing {job}[/cyan]")
+                try:
+                    console.print(str(process(db, job, provider=setting("VOICE_PROVIDER", "kokoro"))))
+                except Exception as exc:
+                    console.print(f"[red]{job}: {exc}[/red]")
+                    failed.append(job)
+        summarize_inputs(db)
+        google.sync_status(db)
+        console.print(f"Revision batch: {revision_id}. Normal worker delivery respects the daily allowance.")
+        if failed:
+            raise typer.Exit(1)
+
+
+@app.command()
 def retry(job_id: str, voice: str = "auto", upload: bool = False):
     """Retry a job, reusing completed audio and validated final artifacts."""
     with worker_lock(), connect() as db:

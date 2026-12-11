@@ -17,6 +17,7 @@ REGISTRY = {
         "https://pandas.pydata.org/docs/user_guide/missing_data.html",
         "https://www.itl.nist.gov/div898/handbook/eda/section3/eda35h.htm",
         "https://www.itl.nist.gov/div898/handbook/eda/section3/eda33q.htm",
+        "https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm",
     ],
     "redis": [
         "https://redis.io/docs/latest/develop/get-started/data-store/",

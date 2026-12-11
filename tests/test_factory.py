@@ -29,11 +29,15 @@ def spec():
             Scene(
                 template="comparison",
                 title="EMPTY IS UNKNOWN",
-                narration="A missing value means that an observation is not available. That is different from a measured zero. Imagine a student who missed the exam. We do not yet know what score that student would have earned.",
+                narration=(
+                    "Your friend's test mark isn't entered. Should that count as zero? We don't know what score they earned."
+                    if i == 0
+                    else "A missing value means an observation is unavailable. That differs from a measured zero. Imagine a student whose mark is not entered yet. We do not know it."
+                ),
                 takeaway="Investigate the context",
                 labels=["Unknown", "Zero"],
             )
-            for _ in range(3)
+            for i in range(3)
         ]
         + [
             Scene(
@@ -130,9 +134,6 @@ def test_visual_contract_prevents_hidden_labels_and_invented_table_data():
 
 
 def test_modified_artifact_invalidates_checkpoint(tmp_path, spec, monkeypatch):
-    from reel_factory import quality
-
-    monkeypatch.setattr(quality, "setting", lambda *args: "1.0")
     path = tmp_path / "final.mp4"
     path.write_bytes(b"original")
     store.dump_json(
@@ -148,9 +149,7 @@ def test_modified_artifact_invalidates_checkpoint(tmp_path, spec, monkeypatch):
     assert not package_valid(tmp_path, spec)
 
 
-def test_changed_playback_speed_invalidates_checkpoint(tmp_path, spec, monkeypatch):
-    from reel_factory import quality
-
+def test_old_package_remains_playable_but_explicit_speed_rebuilds(tmp_path, spec, monkeypatch):
     path = tmp_path / "final.mp4"
     path.write_bytes(b"original")
     store.dump_json(
@@ -162,8 +161,9 @@ def test_changed_playback_speed_invalidates_checkpoint(tmp_path, spec, monkeypat
             "files": [{"name": "final.mp4", "sha256": hashlib.sha256(b"original").hexdigest()}],
         },
     )
-    monkeypatch.setattr(quality, "setting", lambda *args: "1.3")
-    assert not package_valid(tmp_path, spec)
+    monkeypatch.setenv("PLAYBACK_SPEED", "1.3")
+    assert package_valid(tmp_path, spec)
+    assert not package_valid(tmp_path, spec, expected_speed=1.3)
 
 
 def test_export_caption_timing_tracks_faster_playback(spec):
@@ -393,12 +393,35 @@ def test_short_initial_draft_is_repaired_before_editorial_review(spec, monkeypat
         calls.append((schema["title"], prompt))
         if schema["title"] == "Review":
             return {"passed": True, "issues": []}
+        if schema["title"] == "NarrationRepair":
+            return {"narrations": [s.narration for s in spec.scenes]}
         return {"reels": [short if len(calls) == 1 else spec.model_dump(exclude={"sources", "version"})]}
 
     monkeypatch.setattr(content, "generate_json", generate)
     assert content.produce("EDA", 1).reels[0] == spec
+    assert [c[0] for c in calls] == ["DraftBatch", "NarrationRepair", "Review"]
+    assert "100-125" in calls[1][1] and "Reel 1:" in calls[1][1]
+
+
+def test_long_opening_is_repaired_without_replaying_old_word_count_feedback(spec, monkeypatch, tmp_path):
+    from reel_factory import content
+
+    monkeypatch.setattr(content, "research", lambda *args: spec.sources)
+    monkeypatch.setattr(content, "STATE", tmp_path)
+    draft = spec.model_dump(exclude={"sources", "version"})
+    draft["scenes"][0]["narration"] = draft["scenes"][1]["narration"]
+    calls = []
+
+    def generate(prompt, schema, **kwargs):
+        calls.append((schema["title"], prompt))
+        if schema["title"] == "Review":
+            return {"passed": True, "issues": []}
+        return {"reels": [draft if len(calls) == 1 else spec.model_dump(exclude={"sources", "version"})]}
+
+    monkeypatch.setattr(content, "generate_json", generate)
+    assert content.produce("EDA", 1).reels[0] == spec
     assert [c[0] for c in calls] == ["DraftBatch", "DraftBatch", "Review"]
-    assert "115-145" in calls[1][1] and "Reel 1:" in calls[1][1]
+    assert "opening has" in calls[1][1] and "10-22" in calls[1][1]
 
 
 def test_failed_content_retry_resumes_saved_candidate_and_feedback(spec, monkeypatch, tmp_path):
@@ -439,6 +462,17 @@ def test_application_owns_the_exact_cta(spec):
     narration = result["scenes"][-1]["narration"]
     assert narration.endswith("Save for interviews.")
     assert narration.lower().count("save for interviews") == 1
+
+
+def test_cta_is_not_repeated_in_earlier_scenes(spec):
+    from reel_factory.content import branded_payload
+
+    payload = spec.model_dump()
+    payload["scenes"][0]["narration"] += " Save for interviews!"
+    payload["scenes"][-1]["narration"] += " Save for interviews."
+    result = branded_payload(payload)
+    assert " ".join(s["narration"] for s in result["scenes"]).lower().count("save for interviews") == 1
+    assert result["scenes"][-1]["narration"].endswith("Save for interviews.")
 
 
 def test_visual_numbers_reject_invented_proof_bars(spec):

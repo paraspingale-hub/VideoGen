@@ -28,7 +28,9 @@ uv run --extra voice reel-factory dashboard open
 
 Example: B = `Binary search`; C = `Explain with a sorted list, define every term, include a simple interview takeaway.` The current registry includes EDA, Redis, arrays, binary search and load balancing. Other topics need official source URLs in D.
 
-The profile is English, male Kokoro narration, dark animations, **1.3× video and speech**, and the CTA **Save for interviews.** Current reels run about 35 seconds. Finished packages include the video, thumbnail, script, social caption, sources, subtitles and verification report. The worker requires no routine approval and does not post to Instagram.
+New reels use English, natural male Kokoro narration, dark animations, **45–55 second stories at 1×**, and the CTA **Save for interviews.** Each explanation follows a relatable student or everyday example, with a question, consequence and payoff. Future topics use this approach automatically. Existing faster reels stay available alongside their revisions. Finished packages include the video, thumbnail, script, social caption, sources, subtitles and verification report. The worker requires no routine approval and does not post to Instagram.
+
+The revised EDA batch is labelled **Revised stories**. **Saved locally** means the videos are ready to watch and download in My reels. If the day's four Drive deliveries are already used, they wait for the next Indian calendar day's allowance; no new input or approval is required.
 
 Use a new row for each new batch; changing a completed row does not request another batch. Extra topics wait after the daily limit is reached. `Failed`, `PartialFailed` and `NeedsSources` need attention to the error in G; after correcting the problem, set E to `Retry`. Successful reels in a partial batch are reused. Saved content candidates and feedback survive retries.
 

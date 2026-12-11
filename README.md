@@ -6,7 +6,7 @@ For everyday use, double-click **Backbench Bytes** on the Desktop or open **http
 
 The dashboard is a local FastAPI service with HTML/CSS/JavaScript assets. It submits stable IDs to the existing Sheet queue, reads real job stages from SQLite and uses the same serialized worker and daily allowance. Closing the browser leaves production running. The separate dashboard LaunchAgent and Desktop launcher run from the private Application Support runtime. `reel-factory dashboard install`, `open`, `serve` and `remove` manage this interface; removing it preserves the production worker and all data.
 
-Current pace is **1.3×** for both the finished video and speech: a 45-second base composition exports in about 35 seconds. Speech pitch is preserved, and music, animation and caption timing stay synchronized. `PLAYBACK_SPEED` sets this export preference. Earlier originals are retained in the active state's `pace-backups/original-1.0x/` folder.
+New batches use **natural 1× playback and 45–55 second stories**. Each reel follows one relatable example from a question through a consequence to a useful takeaway. Male narration targets about 145 spoken words per minute; the 140–165 WPM check excludes inserted question/reveal/CTA pauses. Speech is synthesized by scene, with caption and visual reveals anchored to the spoken words. New scripts aim for 100–120 words. `PACING_PROFILE=story-v2` selects this default; `PLAYBACK_SPEED` applies only to legacy batches. Existing 1.3× reels retain their files, playback and delivery history.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ The curated EDA seed batch is an explicit offline content fixture. It retrieves 
 
 Without `--seed-eda`, content is generated through Gemini with Ollama fallback. Unknown subjects require official URLs in the Sheet. Output goes to `output/<date>/<reel-id>/`. `LocalReady` means a validated local package; only verified Google upload becomes `Ready`.
 
-Current qualification: Gemini text generation, narrow Google authorization and refresh, four real EDA exports and a fresh Sheet-to-Drive Redis batch have been exercised. Both pilots included editorial corrections; the Redis run also exercised provider failures, Sheet Retry and saved content recovery. All eight delivered reels are at 1.3×, with 16 export checks passing per reel. The seven-day reliability trial and subjective voice comparison remain open; see TESTING.md for exact results.
+Qualification includes Gemini text generation, narrow Google authorization and refresh, four EDA deliveries and a Sheet-to-Drive Redis batch. Those eight historical deliveries remain at 1.3×. The story revision work and its measured results are recorded in TESTING.md and STORY_IMPLEMENTATION.md. The seven-day reliability trial and subjective voice comparison remain open.
 
 ## Credentials
 
@@ -63,7 +63,7 @@ The scheduler is installed and its real startup poll exited successfully. macOS 
 
 ## Voice and quality
 
-`--voice auto` tries Gemini (when configured), local Qwen via optional MLX-Audio, then Kokoro. Install MLX support with `uv sync --extra voice --extra mlx`. Fixed presets: Puck / Ryan / am_fenrir. Different engines have different timbres; providers are recorded in output metadata. Compare actual samples with `benchmark --providers kokoro` or `benchmark --providers gemini,qwen,kokoro` after configuring/installing them.
+For story-v2, `--voice auto` selects local Kokoro, keeping the established male voice and avoiding voice API requests. Its engine speed is adjusted through bounded resynthesis; the finished reel stays at 1×. Legacy auto mode tries Gemini (when configured), optional local Qwen, then Kokoro. Explicit alternative providers still need to meet the story timing checks. Providers and measured pacing are recorded in output metadata. Compare actual samples with `benchmark --providers kokoro`.
 
 The baseline aligns canonical script words to Faster Whisper timestamps, interpolating unmatched words. It preserves written terminology. ASR mismatch >22% fails; number spellings are normalized for comparison. It is not equivalent to a dedicated forced aligner. Default ASR is small.en. Models download on first use. Rendered stereo audio receives a final two-pass normalization so mono-to-stereo conversion does not change the loudness target.
 
@@ -83,7 +83,9 @@ npm run dev
 
 Each package includes MP4, thumbnail, narration, caption, storyboard, source metadata, captions, QA report, hashes and audio license. Intermediate scene PNGs aid inspection. Credentials, database, outputs, model artifacts and render assets are excluded from Git. Validated packages are reused only if their hashes and script revision match. Jobs with failed QA are never uploaded. Failed jobs can be retried with `retry <job-id>`; authentication failures preserve local outputs.
 
-See `IMPLEMENTATION.md` for phase gates and current limitations, and `TESTING.md` for the measured verification record.
+To create the authored story revisions of an existing four-reel EDA batch, use `reel-factory revise <input-id> --render-local`. This creates a linked revision batch and Sheet row once, preserves all original jobs, and renders validated local previews. The normal worker saves them to Drive when the daily allowance permits. Running the command again reuses the revision rather than making duplicates.
+
+See `IMPLEMENTATION.md` and `STORY_IMPLEMENTATION.md` for phase gates, and `TESTING.md` for the measured verification record.
 
 Heavy stages are serialized by the worker lock. Run `draft` and voice benchmarks separately from rendering to avoid memory contention on a 16 GB Mac. `draft --count 1` exercises actual research and Gemini/Ollama writing without producing extra videos.
 # VideoGen

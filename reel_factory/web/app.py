@@ -144,7 +144,9 @@ def create_app(service=None, port=8766):
     @app.api_route("/api/reels/{job_id}/files/{name}", methods=["GET", "HEAD"])
     def asset(job_id: str, name: str, download: bool = False):
         path, filename = service.asset(job_id, name)
-        headers = {"Cache-Control": "private, max-age=60"} if name == "thumbnail.png" and not download else None
+        headers = (
+            {"Cache-Control": "private, max-age=60"} if name == "thumbnail.png" and not download else None
+        )
         return FileResponse(
             path,
             filename=filename,

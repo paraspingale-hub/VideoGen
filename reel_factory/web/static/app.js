@@ -404,12 +404,13 @@ function renderBatches() {
     const localCount = batch.reels.filter((r) => r.available).length;
     const countText =
       localCount > batch.ready_count
-        ? `${batch.ready_count} of ${totalExpected} ready (${localCount} local)`
+        ? `${localCount} of ${totalExpected} ready to watch · ${batch.ready_count} saved to Drive`
         : `${batch.ready_count} of ${totalExpected} ready`;
 
     const sub = el("div", "batch-subtitle");
     const dateLabel = formatDate(batch.created_at);
     if (dateLabel) sub.append(el("span", "", dateLabel));
+    if (batch.revision_of) sub.append(el("span", "", "Revised stories"));
     sub.append(el("span", "", countText));
 
     const current = batch.reels.find((r) => active.has(r.status));
@@ -423,6 +424,16 @@ function renderBatches() {
           state.snapshot.usage.remaining === 0
             ? "Waiting for tomorrow's limit"
             : "Waiting for worker",
+        ),
+      );
+    } else if (batch.status === "LocalReady") {
+      sub.append(
+        el(
+          "span",
+          "",
+          state.snapshot.usage.remaining === 0
+            ? "Drive delivery waits for the next daily allowance"
+            : "Waiting for Drive delivery",
         ),
       );
     }
@@ -691,9 +702,11 @@ for (const dialog of [$("preview-dialog"), $("retry-dialog")]) {
   });
 }
 
-document.querySelectorAll("[data-file]").forEach((button) =>
-  button.addEventListener("click", () => detail(button.dataset.file)),
-);
+document
+  .querySelectorAll("[data-file]")
+  .forEach((button) =>
+    button.addEventListener("click", () => detail(button.dataset.file)),
+  );
 
 document.querySelector(".detail-tabs").addEventListener("keydown", (event) => {
   if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -829,14 +842,18 @@ function render(data) {
       ? `Daily limit reached (${data.usage.completed} / ${data.usage.limit})`
       : `${data.usage.completed} / ${data.usage.limit} today`;
 
-  if (Array.isArray(data.profile.registered_topics) && data.profile.registered_topics.length) {
+  if (
+    Array.isArray(data.profile.registered_topics) &&
+    data.profile.registered_topics.length
+  ) {
     $("sources-help").textContent =
       `Required for topics beyond ${data.profile.registered_topics.join(", ")}. Up to 6 public HTTPS links, one per line.`;
   }
 
   $("profile-language").textContent = data.profile.language;
   $("profile-voice").textContent = data.profile.voice;
-  $("profile-speed").textContent = `${data.profile.speed}×`;
+  $("profile-speed").textContent =
+    data.profile.pacing || `${data.profile.speed}×`;
   $("profile-limit").textContent = `${data.usage.limit} reels / day`;
 
   const workerText = data.worker.running

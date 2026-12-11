@@ -15,6 +15,7 @@ from pathlib import Path
 from .. import google
 from ..config import OUTPUT, ROOT, STATE, credentials, setting
 from ..models import ReelSpec
+from ..profiles import STORY, current_profile
 from ..quality import package_valid
 from ..research import REGISTRY, public_url, registered_urls
 from ..store import read_json, today
@@ -356,6 +357,8 @@ class DashboardService:
                         "notes": payload.get("notes", ""),
                         "urls": payload.get("urls") or [],
                         "reels": [],
+                        "pacing_profile": payload.get("pacing_profile", "legacy-v1"),
+                        "revision_of": payload.get("revision_of"),
                     }
                 records = db.execute("""SELECT jobs.id, jobs.input_id, jobs.status, jobs.error,
                     jobs.output_dir, jobs.updated_at,
@@ -427,6 +430,13 @@ class DashboardService:
                 item["status"] = "NeedsAuth"
                 item["error"] = "Reconnect Google to finish saving this batch to Drive."
             item["ready_count"] = sum(r["status"] == "Ready" for r in item["reels"])
+            item["available_count"] = sum(r["available"] for r in item["reels"])
+            if (
+                item["reels"]
+                and all(r["status"] in {"Ready", "LocalReady"} for r in item["reels"])
+                and item["available_count"] > item["ready_count"]
+            ):
+                item["status"] = "LocalReady"
             item["can_retry"] = item["status"] in RETRY_STATES
             item["can_edit_sources"] = not item["reels"] and item["can_retry"]
         dest = google.destinations()
@@ -465,7 +475,8 @@ class DashboardService:
             "profile": {
                 "language": "English",
                 "voice": voice_label,
-                "speed": float(setting("PLAYBACK_SPEED", "1.3")),
+                "speed": 1 if current_profile() == STORY else float(setting("PLAYBACK_SPEED", "1.0")),
+                "pacing": "Natural pace · 45–55 seconds" if current_profile() == STORY else "Legacy pace",
                 "enabled_keys": len(credentials()),
                 "cta": "Save for interviews.",
                 "registered_topics": sorted(REGISTRY.keys()),

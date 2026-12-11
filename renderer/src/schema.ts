@@ -10,6 +10,9 @@ export const sceneSchema = z
       "comparison",
       "code",
       "analogy",
+      "scorecards",
+      "receipts",
+      "hypothesis",
     ]),
     title: z.string().min(1).max(60),
     narration: z.string(),
@@ -24,15 +27,26 @@ export const specSchema = z
   .object({
     version: z.literal(1),
     playback_speed: z.number().min(0.5).max(2).default(1),
+    pacing_profile: z.enum(["legacy-v1", "story-v2"]).default("legacy-v1"),
     title: z.string(),
     thumbnail_headline: z.string(),
-    duration_frames: z.number().int().min(1200).max(1500),
+    duration_frames: z.number().int().min(1200).max(1650),
     scenes: z.array(
       z
         .object({
           scene: sceneSchema,
           from_frame: z.number().int().min(0),
           duration_frames: z.number().int().positive(),
+          reveals: z
+            .array(
+              z
+                .object({
+                  label_index: z.number().int().nonnegative(),
+                  at_frame: z.number().int().nonnegative(),
+                })
+                .strict(),
+            )
+            .default([]),
         })
         .strict(),
     ),
@@ -55,6 +69,12 @@ export const specSchema = z
       if (s.from_frame !== cursor)
         ctx.addIssue({ code: "custom", message: "Noncontiguous timeline" });
       cursor += s.duration_frames;
+      for (const r of s.reveals)
+        if (
+          r.label_index >= s.scene.labels.length ||
+          r.at_frame >= s.duration_frames
+        )
+          ctx.addIssue({ code: "custom", message: "Invalid visual reveal" });
     }
     if (cursor !== spec.duration_frames)
       ctx.addIssue({ code: "custom", message: "Invalid timeline duration" });

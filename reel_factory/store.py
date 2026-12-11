@@ -47,15 +47,18 @@ def worker_lock():
             fcntl.flock(file, fcntl.LOCK_UN)
 
 
-def add_job(db, input_id, spec, index):
+def add_job(db, input_id, spec, index, *, revision_of=None, commit=True):
     canonical = f"{spec.topic.lower().strip()}|{spec.objective.lower().strip()}"
+    if revision_of:
+        canonical += f"|revision:{input_id}:{revision_of}"
     fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
     job_id = f"{input_id}-{index + 1:02d}"
     db.execute(
         "INSERT OR IGNORE INTO jobs(id,input_id,spec,fingerprint) VALUES (?,?,?,?)",
         (job_id, input_id, spec.model_dump_json(), fingerprint),
     )
-    db.commit()
+    if commit:
+        db.commit()
     return db.execute("SELECT * FROM jobs WHERE fingerprint=?", (fingerprint,)).fetchone()["id"]
 
 

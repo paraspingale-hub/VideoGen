@@ -396,6 +396,23 @@ def test_auth_failure_explains_recovery_and_keeps_verified_local_video(dashboard
     assert dashboard["client"].get(f"/api/reels/{dashboard['job_id']}/files/final.mp4").status_code == 200
 
 
+def test_story_revision_is_watchable_before_drive_allowance(dashboard, monkeypatch):
+    monkeypatch.setenv("PACING_PROFILE", "story-v2")
+    with sqlite3.connect(dashboard["state"] / "factory.sqlite3") as db:
+        db.execute(
+            "UPDATE inputs SET status='Processing',payload=?",
+            (json.dumps({"pacing_profile": "story-v2", "revision_of": "original"}),),
+        )
+        db.execute("UPDATE jobs SET status='LocalReady'")
+    body = dashboard["client"].get("/api/overview").json()
+    batch = body["batches"][0]
+    assert batch["status"] == "LocalReady" and batch["available_count"] == 1
+    assert batch["ready_count"] == 0 and batch["revision_of"] == "original"
+    assert body["profile"]["speed"] == 1 and "45–55" in body["profile"]["pacing"]
+    assert body["reels"][0]["available"] and body["reels"][0]["drive_url"] is None
+    assert dashboard["client"].get(f"/api/reels/{dashboard['job_id']}/files/final.mp4").status_code == 200
+
+
 @pytest.fixture
 def browser_page(dashboard):
     import socket
@@ -557,7 +574,9 @@ def test_batches_and_reels_sort_newest_first_and_thumbnail_cache(dashboard):
     assert reels[0]["title"] == "Newer reel"
     thumb = client.get(f"/api/reels/{dashboard['job_id']}/files/thumbnail.png")
     assert thumb.status_code == 200 and thumb.headers["cache-control"] == "private, max-age=60"
-    assert client.get(f"/api/reels/{dashboard['job_id']}/files/final.mp4").headers["cache-control"] == "no-store"
+    assert (
+        client.get(f"/api/reels/{dashboard['job_id']}/files/final.mp4").headers["cache-control"] == "no-store"
+    )
 
 
 def test_browser_preview_toast_batch_filter_and_failed_reel_error(dashboard, browser_page):
@@ -572,7 +591,9 @@ def test_browser_preview_toast_batch_filter_and_failed_reel_error(dashboard, bro
             "INSERT INTO jobs(id,input_id,spec,fingerprint,status,error) VALUES ('other-01','other',?,'other-fp','Failed','Voice synthesis timed out')",
             (spec.replace("Keys and values", "Broken reel"),),
         )
-    dashboard["gateway"].rows.append(["other", "Binary search", "", "", "PartialFailed", "2026-12-12T00:00:00Z", ""])
+    dashboard["gateway"].rows.append(
+        ["other", "Binary search", "", "", "PartialFailed", "2026-12-12T00:00:00Z", ""]
+    )
     dashboard["service"]._remember(dashboard["gateway"].read_topics())
 
     page = browser_page

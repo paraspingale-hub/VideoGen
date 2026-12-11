@@ -2,7 +2,19 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-Template = Literal["table", "bars", "scatter", "array", "flow", "comparison", "code", "analogy"]
+Template = Literal[
+    "table",
+    "bars",
+    "scatter",
+    "array",
+    "flow",
+    "comparison",
+    "code",
+    "analogy",
+    "scorecards",
+    "receipts",
+    "hypothesis",
+]
 
 
 class Strict(BaseModel):
@@ -35,7 +47,7 @@ class Scene(Strict):
 
     @model_validator(mode="after")
     def visual_contract(self):
-        if self.template in ("bars", "array") and len(self.labels) != len(self.values):
+        if self.template in ("bars", "array", "receipts") and len(self.labels) != len(self.values):
             raise ValueError("Bars and arrays require one label for every numeric value")
         if self.template == "scatter" and (
             len(self.labels) != 2 or len(self.values) < 4 or len(self.values) % 2
@@ -43,12 +55,14 @@ class Scene(Strict):
             raise ValueError("Scatter requires exactly two axis labels and complete x,y pairs")
         if self.template == "comparison" and len(self.labels) != 2:
             raise ValueError("Comparison requires exactly two labels")
-        if self.template == "table" and (
+        if self.template in ("table", "scorecards") and (
             self.values or len(self.labels) > 6 or any(len(row.split("|")) > 4 for row in self.labels)
         ):
             raise ValueError("Table uses row text only: no values, at most six rows and four cells per row")
         if self.template == "flow" and self.flow_kind == "fork" and len(self.labels) != 3:
             raise ValueError("Fork requires one parent and two child labels")
+        if self.template == "hypothesis" and (len(self.labels) != 3 or self.values):
+            raise ValueError("A possible shared cause requires three labels and no invented numerical proof")
         return self
 
 
@@ -88,6 +102,18 @@ class ReelSpec(Strict):
 
 class Batch(Strict):
     reels: list[ReelSpec] = Field(min_length=1, max_length=4)
+    story_cues: list[list["StoryCue"]] = Field(default_factory=list)
+
+
+class StoryCue(Strict):
+    scene_index: int = Field(ge=0, le=6)
+    label_index: int = Field(ge=0, le=7)
+    anchor: str = Field(min_length=1, max_length=160)
+
+
+class Reveal(Strict):
+    label_index: int = Field(ge=0, le=7)
+    at_frame: int = Field(ge=0)
 
 
 class Review(Strict):
@@ -107,14 +133,25 @@ class TimedScene(Strict):
     scene: Scene
     from_frame: int = Field(ge=0)
     duration_frames: int = Field(gt=0)
+    reveals: list[Reveal] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def valid_reveals(self):
+        if any(
+            r.label_index >= len(self.scene.labels) or r.at_frame >= self.duration_frames
+            for r in self.reveals
+        ):
+            raise ValueError("Visual reveal falls outside its scene or references a missing label")
+        return self
 
 
 class RenderSpec(Strict):
     version: Literal[1] = 1
     playback_speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    pacing_profile: Literal["legacy-v1", "story-v2"] = "legacy-v1"
     title: str
     thumbnail_headline: str
-    duration_frames: int = Field(ge=1200, le=1500)
+    duration_frames: int = Field(ge=1200, le=1650)
     scenes: list[TimedScene]
     captions: list[Caption]
     audio: str

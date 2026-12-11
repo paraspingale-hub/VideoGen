@@ -3,13 +3,13 @@
 1. Foundation: isolated Python 3.12, versioned content/timing schemas, durable SQLite jobs, worker lock, quota groups, cached sources.
 2. Content: six project skills; official-source registry; four source-supported lessons; structured Gemini/Ollama generation with independent critique and bounded repairs; authored EDA fixture for repeatable offline tests.
 3. Voice: Gemini and Qwen adapters plus Kokoro baseline; actual-duration pacing; local ASR verification and canonical-word alignment. Complete a listening benchmark before calling any preset best.
-4. Render: eight SVG/React visual families, dark brand, deterministic frame animations, animated captions, thumbnail, original music/effects and measured layout checks.
+4. Render: SVG/React visual families including story scorecards, order receipts and explicitly hypothetical shared-cause diagrams; dark brand, deterministic frame animations, speech-anchored reveals, animated captions, thumbnail, original music/effects and measured layout checks.
 5. Batch: four real EDA videos, package checks, resumability, hashes and no duplicate jobs.
 6. Google: Picker + narrow OAuth, existing folder/Sheet, safe tab creation, checksum-verified upload, manifest last, idempotent Sheet sync, local scheduler.
 7. Qualification: dependency/type checks, regression tests, actual full-resolution batch, then seven production days after credentials are connected.
 8. Feedback: Metrics ratios and versioned production metadata; human interpretation before editing prompt policy.
 
-The initial EDA topics are EDA overview, missing versus zero, mean/median and outliers, and correlation versus causation. English, beginner-friendly, energetic male voice, dark theme, Save for interviews CTA, no production approval. The user's revised pace is 1.3×: the 40–50-second base composition now delivers in roughly 31–38 seconds, with the current EDA reels about 35 seconds.
+The initial EDA topics are EDA overview, missing versus zero, mean/median and outliers, and correlation versus causation. English, beginner-friendly, energetic male voice, dark theme, Save for interviews CTA, no production approval. The latest approved approach replaces the faster preset for new batches: one continuous student/everyday story, natural 1× export, 45–55 seconds, and speech measured separately from short pauses. Historical 1.3× exports remain unchanged. STORY_IMPLEMENTATION.md records the revision gates.
 
 The 6 December integration run exercised live Gemini writing, Google Personal-mode authorization, actual token refresh, and real Drive delivery. It required editorial corrections during qualification; those findings added deterministic CTA insertion, previous-draft repairs, dynamic table rows, explicit scatter/fork contracts and a check against invented bar values. These corrections are recorded in state/live-eda-editorial-review.json. Only the verified Free-tier Gemini key slot 3 is enabled; all four supplied keys remain stored privately. No billing or paid tier was activated.
 

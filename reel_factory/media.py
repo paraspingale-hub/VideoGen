@@ -34,7 +34,7 @@ def probe(path):
     )
 
 
-def synthesize(text, path, provider):
+def synthesize(text, path, provider, *, engine_speed=None):
     if provider == "gemini":
         result = gemini(
             {
@@ -86,7 +86,9 @@ def synthesize(text, path, provider):
         pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M", device="cpu")
         chunks = list(
             pipeline(
-                text, voice=setting("KOKORO_VOICE", "am_fenrir"), speed=float(setting("KOKORO_SPEED", "0.85"))
+                text,
+                voice=setting("KOKORO_VOICE", "am_fenrir"),
+                speed=engine_speed or float(setting("KOKORO_SPEED", "0.85")),
             )
         )
         sf.write(path, np.concatenate([np.asarray(c.audio) for c in chunks]), 24000)
@@ -172,7 +174,11 @@ def align_words(text, words, end):
     return captions
 
 
-def voice_and_timing(spec, directory, job_id, provider="auto"):
+def voice_and_timing(spec, directory, job_id, provider="auto", *, profile="legacy-v1", cues=None):
+    if profile == "story-v2":
+        from .story_audio import story_voice_and_timing
+
+        return story_voice_and_timing(spec, directory, job_id, provider, cues or [])
     fingerprint = hashlib.sha256(
         (
             spec.model_dump_json()

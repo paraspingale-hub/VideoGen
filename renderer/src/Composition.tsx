@@ -11,6 +11,7 @@ import { Audio } from "@remotion/media";
 import { createTikTokStyleCaptions } from "@remotion/captions";
 import { scaleLinear } from "@visx/scale";
 import type { SceneData, RenderSpec } from "./schema";
+import { Scorecards, Receipts, Hypothesis } from "./StoryVisuals";
 
 const colors = {
   cyan: "#55e6ef",
@@ -158,7 +159,9 @@ function Scatter({ scene, progress }: VisualProps) {
   );
 }
 function Table({ scene, progress }: VisualProps) {
-  const data = scene.labels.map((row) => row.split("|").map((cell) => cell.trim()));
+  const data = scene.labels.map((row) =>
+    row.split("|").map((cell) => cell.trim()),
+  );
   return (
     <div style={{ ...panel, width: 760, padding: 35 }}>
       <div style={{ color: muted, fontSize: 24, marginBottom: 24 }}>
@@ -447,10 +450,16 @@ function Scene({
   scene,
   index,
   duration,
+  story = false,
+  final = false,
+  reveals = [],
 }: {
   scene: SceneData;
   index: number;
   duration: number;
+  story?: boolean;
+  final?: boolean;
+  reveals?: RenderSpec["scenes"][number]["reveals"];
 }) {
   const frame = useCurrentFrame(),
     { fps } = useVideoConfig();
@@ -469,43 +478,52 @@ function Scene({
     comparison: Comparison,
     analogy: Analogy,
     code: Code,
+    scorecards: Scorecards,
+    receipts: Receipts,
+    hypothesis: Hypothesis,
   }[scene.template];
   return (
     <AbsoluteFill
-      style={{ padding: "270px 90px 450px", color: ink, overflow: "hidden" }}
+      style={{
+        padding: story && final ? "270px 90px 600px" : "270px 90px 450px",
+        color: ink,
+        overflow: "hidden",
+      }}
     >
-      <div
-        style={{
-          fontSize: 26,
-          letterSpacing: 5,
-          color: colors[scene.accent],
-          fontWeight: 700,
-          marginBottom: 28,
-        }}
-      >
-        {
-          [
-            "THE HOOK",
-            "THE IDEA",
-            "WATCH THIS",
-            "THE TWIST",
-            "TAKE IT WITH YOU",
-            "ONE MORE THING",
-            "THE TAKEAWAY",
-          ][Math.min(index, 6)]
-        }
-      </div>
+      {!story && (
+        <div
+          style={{
+            fontSize: 26,
+            letterSpacing: 5,
+            color: colors[scene.accent],
+            fontWeight: 700,
+            marginBottom: 28,
+          }}
+        >
+          {
+            [
+              "THE HOOK",
+              "THE IDEA",
+              "WATCH THIS",
+              "THE TWIST",
+              "TAKE IT WITH YOU",
+              "ONE MORE THING",
+              "THE TAKEAWAY",
+            ][Math.min(index, 6)]
+          }
+        </div>
+      )}
       <div
         data-fit
         style={{
-          fontSize: 86,
+          fontSize: story ? 80 : 86,
           fontWeight: 900,
           letterSpacing: -3,
           lineHeight: 1.05,
           maxHeight: 285,
           marginBottom: 40,
-          opacity: appear,
-          translate: `0px ${(1 - appear) * 25}px`,
+          opacity: story && index === 0 ? 1 : appear,
+          translate: `0px ${story && index === 0 ? 0 : (1 - appear) * 25}px`,
         }}
       >
         {scene.title}
@@ -520,22 +538,45 @@ function Scene({
           scale: 0.97 + appear * 0.03,
         }}
       >
-        <Visual scene={scene} progress={progress} />
+        <Visual scene={scene} progress={progress} reveals={reveals} />
       </div>
-      <div
-        data-fit
-        style={{
-          marginTop: 30,
-          padding: "19px 24px",
-          color: colors[scene.accent],
-          borderLeft: `5px solid ${colors[scene.accent]}`,
-          fontSize: 35,
-          lineHeight: 1.2,
-          maxHeight: 135,
-        }}
-      >
-        {scene.takeaway}
-      </div>
+      {(!story || final) && (
+        <div
+          data-fit
+          style={{
+            marginTop: 30,
+            padding: "19px 24px",
+            color: colors[scene.accent],
+            borderLeft: `5px solid ${colors[scene.accent]}`,
+            fontSize: 35,
+            lineHeight: 1.2,
+            maxHeight: 135,
+          }}
+        >
+          {scene.takeaway}
+        </div>
+      )}
+      {story && final && frame >= duration - 120 && (
+        <div
+          data-fit
+          style={{
+            position: "absolute",
+            top: 1380,
+            left: 90,
+            right: 150,
+            padding: "18px 25px",
+            borderRadius: 22,
+            border: `2px solid ${colors.green}`,
+            background: "#122b24",
+            color: colors.green,
+            fontSize: 38,
+            fontWeight: 800,
+            textAlign: "center",
+          }}
+        >
+          Save for interviews.
+        </div>
+      )}
     </AbsoluteFill>
   );
 }
@@ -544,13 +585,34 @@ function Captions({ spec }: { spec: RenderSpec }) {
     { fps } = useVideoConfig(),
     ms = (frame / fps) * 1000;
   const { pages } = createTikTokStyleCaptions({
-    captions: spec.captions,
-    combineTokensWithinMilliseconds: 950,
+    captions:
+      spec.pacing_profile === "story-v2"
+        ? spec.captions.filter((c) => {
+            const scene = spec.scenes.find(
+              (s) =>
+                frame >= s.from_frame &&
+                frame < s.from_frame + s.duration_frames,
+            );
+            return (
+              scene &&
+              c.startMs >= (scene.from_frame / fps) * 1000 - 20 &&
+              c.startMs <
+                ((scene.from_frame + scene.duration_frames) / fps) * 1000
+            );
+          })
+        : spec.captions,
+    combineTokensWithinMilliseconds:
+      spec.pacing_profile === "story-v2" ? 750 : 950,
   });
   const page = pages.find(
     (p) => ms >= p.startMs && ms < p.startMs + p.durationMs,
   );
   if (!page) return null;
+  if (
+    spec.pacing_profile === "story-v2" &&
+    ms > Math.max(...page.tokens.map((t) => t.toMs)) + 150
+  )
+    return null;
   return (
     <div
       style={{
@@ -722,7 +784,14 @@ export const Reel: React.FC<{ spec: RenderSpec; silent?: boolean }> = ({
         from={s.from_frame}
         durationInFrames={s.duration_frames}
       >
-        <Scene scene={s.scene} index={i} duration={s.duration_frames} />
+        <Scene
+          scene={s.scene}
+          index={i}
+          duration={s.duration_frames}
+          story={spec.pacing_profile === "story-v2"}
+          final={i === spec.scenes.length - 1}
+          reveals={s.reveals}
+        />
       </Sequence>
     ))}
     <Captions spec={spec} />
@@ -755,22 +824,33 @@ export const Thumbnail: React.FC<{ spec: RenderSpec }> = ({ spec }) => (
       {spec.thumbnail_headline}
     </div>
     <div style={{ marginTop: 100 }}>
-      <Analogy
-        scene={{
-          template: "analogy",
-          title: "",
-          narration: "",
-          takeaway: "",
-          labels: ["Your friend before the exam."],
-          values: [],
-          accent: "cyan",
-          flow_kind: "linear",
-        }}
-        progress={1}
-      />
+      {spec.pacing_profile === "story-v2" ? (
+        <Scorecards
+          scene={{
+            ...spec.scenes[0].scene,
+            labels: spec.scenes[0].scene.labels.slice(0, 2),
+          }}
+          progress={1}
+        />
+      ) : (
+        <Analogy
+          scene={{
+            template: "analogy",
+            title: "",
+            narration: "",
+            takeaway: "",
+            labels: ["Your friend before the exam."],
+            values: [],
+            accent: "cyan",
+            flow_kind: "linear",
+          }}
+          progress={1}
+        />
+      )}
     </div>
     <div style={{ fontSize: 40, marginTop: 95, color: muted }}>
-      One concept. About {Math.round(spec.duration_frames / 30 / spec.playback_speed)} seconds.
+      One concept. About{" "}
+      {Math.round(spec.duration_frames / 30 / spec.playback_speed)} seconds.
     </div>
   </AbsoluteFill>
 );

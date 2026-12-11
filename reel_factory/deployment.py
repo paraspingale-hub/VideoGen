@@ -34,6 +34,7 @@ def prepare_runtime():
         "TESTING.md",
         "START_HERE.md",
         "IMPLEMENTATION.md",
+        "STORY_IMPLEMENTATION.md",
     ):
         shutil.copy2(ROOT / name, runtime / name)
     renderer = runtime / "renderer"
