@@ -1,0 +1,14 @@
+.env
+.google-config-*
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+state/
+output/
+renderer/node_modules/
+renderer/build/
+renderer/public/jobs/
+renderer/.remotion/
+*.log
+.DS_Store
